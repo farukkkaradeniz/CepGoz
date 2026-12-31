@@ -30,6 +30,7 @@ public class WebService {
             SoapSerializationEnvelope envelope = new SoapSerializationEnvelope(SOAP_VERSION);
             envelope.dotNet = true;
             envelope.setOutputSoapObject(request);
+            SoapAuth.attach(envelope);
             HttpTransportSE androidHttpTransport = new HttpTransportSE(URL);
             androidHttpTransport.call(SOAP_ACTION, envelope);
             //Object result = envelope.getResponse();
@@ -60,8 +61,10 @@ public class WebService {
             envelope.setOutputSoapObject(request);
             HttpTransportSE androidHttpTransport = new HttpTransportSE(URL);
             androidHttpTransport.call(SOAP_ACTION, envelope);
-            //Object result = envelope.getResponse();
-            //String resultData = result.toString();
+            Object result = envelope.getResponse();
+            if (result != null) {
+                SoapAuth.setSession(id, result.toString());
+            }
             return  "İşlem başarılı";
         }catch (Exception e){
             return e.getMessage();
@@ -86,6 +89,7 @@ public class WebService {
             SoapSerializationEnvelope envelope = new SoapSerializationEnvelope(SOAP_VERSION);
             envelope.dotNet = true;
             envelope.setOutputSoapObject(request);
+            SoapAuth.attach(envelope);
             HttpTransportSE androidHttpTransport = new HttpTransportSE(URL);
             androidHttpTransport.call(SOAP_ACTION, envelope);
             Object result = envelope.getResponse();

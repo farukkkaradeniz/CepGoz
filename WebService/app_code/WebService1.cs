@@ -2,10 +2,12 @@
 using System.Collections.Generic;
 using System.Web;
 using System.Web.Services;
+using System.Web.Services.Protocols;
 using DataSetTableAdapters;
 using System.Data.Sql;
 using System.Data;
 using System.Collections;
+using System.Security.Cryptography;
 
 
 /// <summary>
@@ -18,47 +20,137 @@ using System.Collections;
 public class WebService1 : System.Web.Services.WebService {
     private static int rainRate=0;
     private DataSetTableAdapters.NotificationManagerTableAdapter nmTableAdapter = new NotificationManagerTableAdapter();
+    private static Dictionary<string, SessionInfo> sessions = new Dictionary<string, SessionInfo>();
+    private static object sessionLock = new object();
+    private const int SessionHours = 12;
+    public AuthHeader Authentication;
     public WebService1 () {
         
         //Uncomment the following line if using designed components 
         //InitializeComponent(); 
     }
+
+    private class SessionInfo {
+        public int UserId;
+        public DateTime ExpiresUtc;
+    }
+
+    private static SoapException Unauthorized() {
+        return new SoapException("Authentication required.", SoapException.ClientFaultCode);
+    }
+
+    private static SoapException Forbidden() {
+        return new SoapException("Forbidden.", SoapException.ClientFaultCode);
+    }
+
+    private static void PruneExpired_NoLock() {
+        List<string> expired = new List<string>();
+        foreach (KeyValuePair<string, SessionInfo> pair in sessions) {
+            if (pair.Value.ExpiresUtc < DateTime.UtcNow) {
+                expired.Add(pair.Key);
+            }
+        }
+        for (int i = 0; i < expired.Count; i++) {
+            sessions.Remove(expired[i]);
+        }
+    }
+
+    private static string IssueToken(int userId) {
+        byte[] bytes = new byte[32];
+        RNGCryptoServiceProvider rng = new RNGCryptoServiceProvider();
+        rng.GetBytes(bytes);
+        rng.Dispose();
+        string token = Convert.ToBase64String(bytes);
+        SessionInfo info = new SessionInfo();
+        info.UserId = userId;
+        info.ExpiresUtc = DateTime.UtcNow.AddHours(SessionHours);
+        lock (sessionLock) {
+            PruneExpired_NoLock();
+            sessions[token] = info;
+        }
+        return token;
+    }
+
+    private int RequireAuthenticatedUserId() {
+        if (Authentication == null || Authentication.Token == null || Authentication.Token.Length == 0) {
+            throw Unauthorized();
+        }
+        lock (sessionLock) {
+            PruneExpired_NoLock();
+            SessionInfo session;
+            if (!sessions.TryGetValue(Authentication.Token, out session) || session.ExpiresUtc < DateTime.UtcNow) {
+                throw Unauthorized();
+            }
+            if (Authentication.UserId != 0 && Authentication.UserId != session.UserId) {
+                throw Unauthorized();
+            }
+            return session.UserId;
+        }
+    }
+
+    private int BindUserId(int requestedId) {
+        int authId = RequireAuthenticatedUserId();
+        if (requestedId != authId) {
+            throw Forbidden();
+        }
+        return authId;
+    }
+
     [WebMethod]
-    public void setNotificationState(int state,int id) {
-        
+    public string Authenticate(int userId) {
+        if (userId <= 0) {
+            throw Unauthorized();
+        }
         DataSetTableAdapters.denemeTableAdapter adp = new denemeTableAdapter();
-        adp.UpdateQuery(state, id);
+        DataTable dt = adp.GetDataByid(userId);
+        if (dt == null || dt.Rows.Count == 0) {
+            throw Unauthorized();
+        }
+        return IssueToken(userId);
+    }
+
+    [WebMethod]
+    [SoapHeader("Authentication")]
+    public void setNotificationState(int state,int id) {
+        int userId = BindUserId(id);
+        DataSetTableAdapters.denemeTableAdapter adp = new denemeTableAdapter();
+        adp.UpdateQuery(state, userId);
     }
     [WebMethod]
+    [SoapHeader("Authentication")]
     public int getNotificationState(int id) {
-
+        int userId = BindUserId(id);
         DataSetTableAdapters.denemeTableAdapter adp = new denemeTableAdapter();
-        DataTable dt = adp.GetDataByid(id);
+        DataTable dt = adp.GetDataByid(userId);
         int state = Convert.ToInt32(dt.Rows[0]["bildirim"].ToString());
         return state;
         
     }
     [WebMethod]
-    public void insertnewuser(int id) {
-
+    public string insertnewuser(int id) {
+        if (id <= 0) {
+            throw Unauthorized();
+        }
         DataSetTableAdapters.denemeTableAdapter adp = new denemeTableAdapter();
         adp.InsertQuery(id, 0);
         NotificationLocationTableAdapter nadp = new NotificationLocationTableAdapter();
         nadp.InsertQuery(id, 0);
-
+        return IssueToken(id);
     }
 
     [WebMethod]
+    [SoapHeader("Authentication")]
     public void insertNewItem(String barcode,String Name) {
-
+        RequireAuthenticatedUserId();
         DataSetTableAdapters.UrunlerTableAdapter dap = new UrunlerTableAdapter();
         dap.InsertUrunler(barcode, Name);
 
     }
 
     [WebMethod]
+    [SoapHeader("Authentication")]
     public string getItemNameByBarcode(String barcode) {
-
+        RequireAuthenticatedUserId();
         DataSetTableAdapters.UrunlerTableAdapter adp = new UrunlerTableAdapter();
         DataTable dt =adp.GetDataByBarcode(barcode);
         string name = dt.Rows[0]["Name"].ToString();
@@ -66,7 +158,9 @@ public class WebService1 : System.Web.Services.WebService {
     
     }
     [WebMethod]
+    [SoapHeader("Authentication")]
     public String[] getMarketNameByItemName(String name) {
+        RequireAuthenticatedUserId();
         DataSetTableAdapters.depoTableAdapter adp = new depoTableAdapter();
         DataTable dt = adp.GetDataByUrunName(name);
         String[] marketler = new String[dt.Rows.Count];
@@ -78,8 +172,9 @@ public class WebService1 : System.Web.Services.WebService {
         return marketler;
     }
     [WebMethod]
+    [SoapHeader("Authentication")]
     public String[] getItemPriceByItemName(string name) {
-
+        RequireAuthenticatedUserId();
         DataSetTableAdapters.depoTableAdapter adp = new depoTableAdapter();
         DataTable dt = adp.GetDataByUrunName(name);
         String[] marketler = new String[dt.Rows.Count];
@@ -92,7 +187,9 @@ public class WebService1 : System.Web.Services.WebService {
 
     }
     [WebMethod]
+    [SoapHeader("Authentication")]
     public string getItemMarketNameByPriceAndItemName(string name, string price) {
+        RequireAuthenticatedUserId();
         Double para = Convert.ToDouble(price);
         DataSetTableAdapters.depoTableAdapter adp = new depoTableAdapter();
         DataTable dt = adp.GetDataByNameAndPrice(name, para);
@@ -101,7 +198,9 @@ public class WebService1 : System.Web.Services.WebService {
     }
 
     [WebMethod]
+    [SoapHeader("Authentication")]
     public int getRainRate() {
+        RequireAuthenticatedUserId();
         DataSetTableAdapters.RainTableAdapter dt = new DataSetTableAdapters.RainTableAdapter();
         DataTable dataTable = dt.GetData();
         string deneme = dataTable.Rows[0]["rainRate"].ToString();
@@ -110,34 +209,37 @@ public class WebService1 : System.Web.Services.WebService {
 
     }
     [WebMethod]
+    [SoapHeader("Authentication")]
     public void setRainRate(int _rainRate) {
-
+        RequireAuthenticatedUserId();
         DataSetTableAdapters.RainTableAdapter dt = new RainTableAdapter();
         dt.UpdateQuery(_rainRate);
 
     }
     [WebMethod]
+    [SoapHeader("Authentication")]
     public void insertNewLocation(int userId,string longitute,string latitute) {
-
+        int authId = BindUserId(userId);
         LocationResultsTableAdapter adp = new LocationResultsTableAdapter();
-        DataTable dt = adp.GetDataByUserId(userId);
+        DataTable dt = adp.GetDataByUserId(authId);
         if (dt.Rows.Count>0)
         {
-            adp.UpdateQueryByUserId(longitute, latitute, userId);
+            adp.UpdateQueryByUserId(longitute, latitute, authId);
             
         }
         else
         {
-            adp.InsertQuery(userId, longitute, latitute);
+            adp.InsertQuery(authId, longitute, latitute);
         }
 
     }
 
     [WebMethod]
+    [SoapHeader("Authentication")]
     public int findCloseHelper(int userId) {
-
+        int authId = BindUserId(userId);
         LocationResultsTableAdapter adp = new LocationResultsTableAdapter();
-        DataTable dt = adp.GetDataByUserId(userId);
+        DataTable dt = adp.GetDataByUserId(authId);
         if (dt.Rows.Count > 0)
         {
             double _userLongitute = Convert.ToDouble(dt.Rows[0]["longitute"]);
@@ -253,23 +355,27 @@ public class WebService1 : System.Web.Services.WebService {
         return distance;
     }
     [WebMethod]
+    [SoapHeader("Authentication")]
     public int getNotificationLocationState(int userId) {
-
+        int authId = BindUserId(userId);
         NotificationLocationTableAdapter adp = new NotificationLocationTableAdapter();
-        DataTable dt = adp.GetDataByUserId(userId);
+        DataTable dt = adp.GetDataByUserId(authId);
         return Convert.ToInt32(dt.Rows[0]["state"]);
 
     }
     [WebMethod]
+    [SoapHeader("Authentication")]
     public void setNotificationLocationState(int userId, int state) {
-
+        int authId = BindUserId(userId);
         NotificationLocationTableAdapter adp = new NotificationLocationTableAdapter();
-        adp.UpdateQueryByUserId(state, userId);
+        adp.UpdateQueryByUserId(state, authId);
 
     }
 
     [WebMethod]
+    [SoapHeader("Authentication")]
     public ArrayList getAllBooks() {
+        RequireAuthenticatedUserId();
         libraryTableAdapter adp = new libraryTableAdapter();
             DataTable dt = adp.GetData();
             ArrayList list = new ArrayList();
@@ -282,23 +388,27 @@ public class WebService1 : System.Web.Services.WebService {
     }
 
     [WebMethod]
+    [SoapHeader("Authentication")]
     public string getBooksUrl(string bookName) {
+        RequireAuthenticatedUserId();
         libraryTableAdapter adp = new libraryTableAdapter();
         DataTable dt = adp.GetDataByBookName(bookName);
         return dt.Rows[0]["Url"].ToString();
     }
 
     [WebMethod]
+    [SoapHeader("Authentication")]
     public void insertNewBook(string bookName, string url, string writerName) {
-
+        RequireAuthenticatedUserId();
         DataSetTableAdapters.libraryTableAdapter adp = new libraryTableAdapter();
         adp.InsertQuery(bookName, url, writerName);
 
     }
 
     [WebMethod]
+    [SoapHeader("Authentication")]
     public ArrayList getGazeteOrMakale() {
-
+        RequireAuthenticatedUserId();
         gazetelerTableAdapter adp = new gazetelerTableAdapter();
         DataTable dt = adp.GetData();
         ArrayList list = new ArrayList();
@@ -310,7 +420,9 @@ public class WebService1 : System.Web.Services.WebService {
         return list;
     }
     [WebMethod]
+    [SoapHeader("Authentication")]
     public string getGazeteOrMakaleByEntryName(string entryName) {
+        RequireAuthenticatedUserId();
         gazetelerTableAdapter adp = new gazetelerTableAdapter();
         DataTable dt = adp.GetDataByGazeteMakaleAd(entryName);
         return dt.Rows[0]["Url"].ToString();
