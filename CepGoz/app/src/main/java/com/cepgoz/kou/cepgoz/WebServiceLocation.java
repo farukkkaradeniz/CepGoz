@@ -33,6 +33,7 @@ public class WebServiceLocation {
             SoapSerializationEnvelope envelope = new SoapSerializationEnvelope(SOAP_VERSION);
             envelope.dotNet = true;
             envelope.setOutputSoapObject(request);
+            SoapAuth.attach(envelope);
             HttpTransportSE androidHttpTransport = new HttpTransportSE(URL);
             androidHttpTransport.call(SOAP_ACTION, envelope);
         } catch (XmlPullParserException e) {
@@ -56,6 +57,7 @@ public class WebServiceLocation {
             SoapSerializationEnvelope envelope = new SoapSerializationEnvelope(SOAP_VERSION);
             envelope.dotNet = true;
             envelope.setOutputSoapObject(request);
+            SoapAuth.attach(envelope);
             HttpTransportSE androidHttpTransport = new HttpTransportSE(URL);
             androidHttpTransport.call(SOAP_ACTION, envelope);
             Object result = envelope.getResponse();
@@ -86,6 +88,7 @@ public class WebServiceLocation {
             SoapSerializationEnvelope envelope = new SoapSerializationEnvelope(SOAP_VERSION);
             envelope.dotNet = true;
             envelope.setOutputSoapObject(request);
+            SoapAuth.attach(envelope);
             HttpTransportSE androidHttpTransport = new HttpTransportSE(URL);
             androidHttpTransport.call(SOAP_ACTION, envelope);
         } catch (XmlPullParserException e) {
@@ -109,6 +112,7 @@ public class WebServiceLocation {
             SoapSerializationEnvelope envelope = new SoapSerializationEnvelope(SOAP_VERSION);
             envelope.dotNet = true;
             envelope.setOutputSoapObject(request);
+            SoapAuth.attach(envelope);
             HttpTransportSE androidHttpTransport = new HttpTransportSE(URL);
             androidHttpTransport.call(SOAP_ACTION, envelope);
             Object result = envelope.getResponse();

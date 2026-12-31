@@ -30,6 +30,7 @@ public class WebServiceBook {
             SoapSerializationEnvelope envelope = new SoapSerializationEnvelope(SOAP_VERSION);
             envelope.dotNet = true;
             envelope.setOutputSoapObject(request);
+            SoapAuth.attach(envelope);
             HttpTransportSE androidHttpTransport = new HttpTransportSE(URL);
             androidHttpTransport.call(SOAP_ACTION, envelope);
             Object result = envelope.getResponse();
@@ -60,6 +61,7 @@ public class WebServiceBook {
             SoapSerializationEnvelope envelope = new SoapSerializationEnvelope(SOAP_VERSION);
             envelope.dotNet = true;
             envelope.setOutputSoapObject(request);
+            SoapAuth.attach(envelope);
             HttpTransportSE androidHttpTransport = new HttpTransportSE(URL);
             androidHttpTransport.call(SOAP_ACTION, envelope);
 
@@ -84,6 +86,7 @@ public class WebServiceBook {
             SoapSerializationEnvelope envelope = new SoapSerializationEnvelope(SOAP_VERSION);
             envelope.dotNet = true;
             envelope.setOutputSoapObject(request);
+            SoapAuth.attach(envelope);
             HttpTransportSE androidHttpTransport = new HttpTransportSE(URL);
             androidHttpTransport.call(SOAP_ACTION, envelope);
             Object result = envelope.getResponse();
@@ -115,6 +118,7 @@ public class WebServiceBook {
             SoapSerializationEnvelope envelope = new SoapSerializationEnvelope(SOAP_VERSION);
             envelope.dotNet = true;
             envelope.setOutputSoapObject(request);
+            SoapAuth.attach(envelope);
             HttpTransportSE androidHttpTransport = new HttpTransportSE(URL);
             androidHttpTransport.call(SOAP_ACTION, envelope);
 
